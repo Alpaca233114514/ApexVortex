@@ -53,5 +53,13 @@ print(f"Loaded {len(state_dict)} tensors, {sum(t.numel() for t in state_dict.val
 
 ## 致谢与许可证 / Acknowledgments & License
 
+衷心感谢回旋镖大作战社区与以下开源作者在陪练对抗、思路启发和基础设施上的巨大帮助：
+
+- **[@mbfcasper](https://github.com/mbfcasper)**（`Claude duet` / `Claude Dots Bot`）：在强化学习训练中提供了高质量的顶层陪练对抗，同时其公开方案为本代端到端网络范式提供了重要灵感启发。
+- **[@ChenTang01](https://github.com/ChenTang01)**（`Astra 两亿 Token 也许不可战胜`）：提供了极具挑战性的高分段陪练与评测参照。
+- **[@Mattewsx](https://github.com/Mattewsx)**（`NeonVortex`，MIT License）：提供了优秀的社区开源底座与陪练基线（收录于 `chen-006/meow-ai-arena` 社区目录）。
+- **[@chen-006](https://github.com/chen-006)** 及 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License）与天梯公开回放社区：提供了确定性裁判引擎、官方陪练与公开对局生态。
+
+**许可证 / License**：
 - 本仓库模型权重及文档采用 [Apache License 2.0](LICENSE) 开源。
 - 对战平台与 1v1 游戏规则引擎来自开源项目 [chen-006/meow-ai-arena](https://github.com/chen-006/meow-ai-arena)（MIT License）。
