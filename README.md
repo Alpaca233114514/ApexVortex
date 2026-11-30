@@ -1,6 +1,6 @@
-# ApexVortex — v7 (45M) Open Weights
+# ApexVortex — Open Weights (v8 DynGRU / v7)
 
-[回旋镖大作战 1v1 排位赛](https://arena.meowllm.top/) 强化学习策略网络 **ApexVortex v7** 的**纯模型权重（Open-Weights Only）**开源仓库。
+[回旋镖大作战 1v1 排位赛](https://arena.meowllm.top/) 强化学习策略网络 **ApexVortex** 的**纯模型权重（Open-Weights Only）**开源仓库。
 
 > **开源范围说明 / Release Scope**
 >
@@ -10,12 +10,18 @@
 
 ## 权重文件 / Released Weights
 
-| 文件 | 版本 | 参数量（Actor / Critic） | 精度 | 大小 | SHA-256 |
+| 文件 | 版本 | 参数量（总计 / 推理侧 / 训练专用头） | 精度 | 大小 | SHA-256 |
 |---|---|---|---|---|---|
+| [`weights/apexvortex_v8_dyngru_70m_soup_weights.pt`](weights/apexvortex_v8_dyngru_70m_soup_weights.pt) | **v8 DynGRU**（Exp-3 70M Model Soup） | `675,176`（`464,283` / `210,893`） | `float32` | `2,725,092 B` (~2.60 MiB) | `6c47b514627db22dc1150ef10476159fc7983e24557556e39b691b5f31be0a05` |
 | [`weights/apexvortex_v7_45m_weights.pt`](weights/apexvortex_v7_45m_weights.pt) | v7（45M 步检查点） | `648,899`（`440,898` / `208,001`） | `float32` | `2,615,255 B` (~2.49 MiB) | `79b74835066b281b3ee4ece1909fef269e8459851effd747aa64f819f982edaf` |
 
-- 仅包含 `68` 个标准 `torch.Tensor` 权重张量（`OrderedDict[str, Tensor]`），支持 `torch.load(..., weights_only=True)` 安全加载。
-- 权重来源于大规模多阶段强化学习训练（行为克隆热启动 + 自博弈 / 历史快照联赛 PPO）的中途 45M 步单模检查点。
+- **v8 DynGRU（Exp-3 冠军权重）**：
+  - 仅包含 `85` 个标准 `torch.Tensor` 权重张量（`OrderedDict[str, Tensor]`），支持 `torch.load(..., weights_only=True)` 安全加载。
+  - 在 v7 主干之上新增**零门控残差 GRU 局内时序记忆（In-Context RL²）**、**可部署观测价值头（`obs_v*`）**以及训练期**辅助对手建模头（`aux_opp*`）**；经 70M 步跨分段 Meta-RL 截断时序反传（Truncated BPTT）训练，并由多里程碑权重与 EMA 融合（Model Soup）生成。
+  - 240 局 4-seed 离线高段盲测 Elo 为 `661.3 ± 49.4`（相比同口径 v7 45M 基线 `507.7 ± 46.6` 提升 `+153.6`）。
+- **v7（45M 步单模检查点）**：
+  - 仅包含 `68` 个标准 `torch.Tensor` 权重张量（`OrderedDict[str, Tensor]`），支持 `torch.load(..., weights_only=True)` 安全加载。
+  - 权重来源于大规模多阶段强化学习训练（行为克隆热启动 + 自博弈 / 历史快照联赛 PPO）的中途 45M 步单模检查点。
 
 ---
 
@@ -25,7 +31,7 @@
 import torch
 
 state_dict = torch.load(
-    "weights/apexvortex_v7_45m_weights.pt",
+    "weights/apexvortex_v8_dyngru_70m_soup_weights.pt",
     map_location="cpu",
     weights_only=True,
 )
@@ -36,18 +42,21 @@ print(f"Loaded {len(state_dict)} tensors, {sum(t.numel() for t in state_dict.val
 
 ## 张量结构概览 / Tensor Specification
 
-模型采用空间地图卷积 + 候选动作编码器 + 残差主干 + 非对称价值网络（训练期 Critic）结构：
+模型采用空间地图卷积 + 候选动作编码器 + 残差主干 +（v8 新增）残差门控 GRU 时序记忆与观测价值头 + 非对称价值网络（训练期 Critic）结构：
 
-| 模块前缀 | 张量示例与形状 | 参数量 | 说明 |
-|---|---|---:|---|
-| `map_cnn.*` | `c1: (24,7,3,3)`, `c2/c3: (24,24,3,3)` | `11,952` | 3 层 3×3 残差卷积，编码 `7×24×36` 动态地图栅格 |
-| `cand_mv.*` | `fc1: (32,14)`, `fc2: (32,32)`, `score: (5,32)` | `1,701` | 移动候选分支编码与打分 |
-| `cand_th.*` | `fc1: (32,10)`, `fc2: (32,32)`, `score: (1,32)` | `1,441` | 投掷方向候选编码与打分 |
-| `cand_ml.*` | `fc1: (32,8)`, `fc2: (32,32)`, `score: (1,32)` | `1,377` | 近战/格挡方向候选编码与打分 |
-| `cand_da.*` | `fc1: (32,10)`, `fc2: (32,32)`, `score: (1,32)` | `1,441` | 冲刺方向候选编码与打分 |
-| `in_fc / in_ln / res1 / res2` | `in_fc: (240,440)`, 2×ResBlock `(240,240)` | `339,600` | 融合全局、地图与候选池化特征的 240 维残差主干 |
-| `head_act / head_mv_base / head_aim_base / head_mod` | `(5,240)`, `(85,240)`, `(128,240)`, `(128,240)` | `83,386` | 动作类型、条件移动基线、方向基线及候选调制头 |
-| `c_fc1 / c_ln1 / c_fc2 / c_ln2 / c_val` | `(384,280)`, `(256,384)`, `(1,256)` | `208,001` | 非对称 Critic（仅训练用，部署推理时可丢弃） |
+| 模块前缀 | 所属版本 | 张量示例与形状 | 参数量 | 说明 |
+|---|---|---|---:|---|
+| `map_cnn.*` | v7 / v8 | `c1: (24,7,3,3)`, `c2/c3: (24,24,3,3)` | `11,952` | 3 层 3×3 残差卷积，编码 `7×24×36` 动态地图栅格 |
+| `cand_mv.*` | v7 / v8 | `fc1: (32,14)`, `fc2: (32,32)`, `score: (5,32)` | `1,701` | 移动候选分支编码与打分 |
+| `cand_th.*` | v7 / v8 | `fc1: (32,10)`, `fc2: (32,32)`, `score: (1,32)` | `1,441` | 投掷方向候选编码与打分 |
+| `cand_ml.*` | v7 / v8 | `fc1: (32,8)`, `fc2: (32,32)`, `score: (1,32)` | `1,377` | 近战/格挡方向候选编码与打分 |
+| `cand_da.*` | v7 / v8 | `fc1: (32,10)`, `fc2: (32,32)`, `score: (1,32)` | `1,441` | 冲刺方向候选编码与打分 |
+| `in_fc / in_ln / res1 / res2` | v7 / v8 | `in_fc: (240,440)`, 2×ResBlock `(240,240)` | `339,600` | 融合全局、地图与候选池化特征的 240 维残差主干 |
+| `dyn_in / dyn_gru / dyn_out / dyn_gate` | **v8 新增** | `dyn_in: (24,240)`, `GRU(24→32)`, `dyn_out: (240,32)`, `dyn_gate: (240,)` | `19,512` | 零初始化残差门控 GRU，维护局内 32 维持久隐状态 `h_t` |
+| `head_act / head_mv_base / head_aim_base / head_mod` | v7 / v8 | `(5,240)`, `(85,240)`, `(128,240)`, `(128,240)` | `83,386` | 动作类型、条件移动基线、方向基线及候选调制头 |
+| `obs_v1 / obs_v2` | **v8 新增** | `obs_v1: (16,240)`, `obs_v2: (1,16)` | `3,873` | 轻量可部署观测价值头（仅依赖公开观测特征） |
+| `aux_opp1 / aux_opp2` | **v8 新增** | `aux_opp1: (64,32)`, `aux_opp2: (12,64)` | `2,892` | 训练期辅助对手状态预测头（部署推理时可丢弃） |
+| `c_fc1 / c_ln1 / c_fc2 / c_ln2 / c_val` | v7 / v8 | `(384,280)`, `(256,384)`, `(1,256)` | `208,001` | 非对称 Critic（仅训练用，部署推理时可丢弃） |
 
 ---
 
