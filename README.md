@@ -1,4 +1,4 @@
-# ApexVortex — Open Weights (Quartzite / v8 DynGRU / v7)
+# ApexVortex — Open Weights (Hornfels / Quartzite / v8 DynGRU / v7)
 
 [回旋镖大作战 1v1 排位赛](https://arena.meowllm.top/) 强化学习策略网络 **ApexVortex** 的**纯模型权重（Open-Weights Only）**开源仓库。
 
@@ -12,10 +12,15 @@
 
 | 文件 | 版本 | 参数量（总计 / 推理侧 / 训练专用头） | 精度 | 大小 | SHA-256 |
 |---|---|---|---|---|---|
+| [`weights/apexvortex_hornfels_dyngru_limitless_weights.pt`](weights/apexvortex_hornfels_dyngru_limitless_weights.pt) | **ApexVortex Hornfels**（基于 Quartzite 16M 步多流派与格挡专项 DynGRU Model Soup） | `675,176`（`464,283` / `210,893`） | `float32` | `2,729,564 B` (~2.60 MiB) | `895352d8aade1b0448eaf7726e704df28a037a753685e75be27cd64f056dda07` |
 | [`weights/apexvortex_quartzite_dyngru_50m_soup_weights.pt`](weights/apexvortex_quartzite_dyngru_50m_soup_weights.pt) | **ApexVortex Quartzite**（Phase-3 全分段 50M DynGRU Model Soup） | `675,176`（`464,283` / `210,893`） | `float32` | `2,725,092 B` (~2.60 MiB) | `8cbc8d6aee077e5c0a3b2bb5b1b811008b063a004d9b19d656264fac5c53c09a` |
 | [`weights/apexvortex_v8_dyngru_70m_soup_weights.pt`](weights/apexvortex_v8_dyngru_70m_soup_weights.pt) | v8 DynGRU（Exp-3 70M Model Soup） | `675,176`（`464,283` / `210,893`） | `float32` | `2,725,092 B` (~2.60 MiB) | `6c47b514627db22dc1150ef10476159fc7983e24557556e39b691b5f31be0a05` |
 | [`weights/apexvortex_v7_45m_weights.pt`](weights/apexvortex_v7_45m_weights.pt) | v7（45M 步检查点） | `648,899`（`440,898` / `208,001`） | `float32` | `2,615,255 B` (~2.49 MiB) | `79b74835066b281b3ee4ece1909fef269e8459851effd747aa64f819f982edaf` |
 
+- **ApexVortex Hornfels（多流派与格挡专项 DynGRU Model Soup）**：
+  - 仅包含 `85` 个标准 `torch.Tensor` 权重张量（`OrderedDict[str, Tensor]`），与 Quartzite / v8 DynGRU 架构完全兼容，支持 `torch.load(..., weights_only=True)` 安全加载。
+  - 基于 Quartzite 主力基座开展 16M 步多流派对抗与精准格挡强化后训练（保留 DynGRU 局内动态策略切节奏特质），经多里程碑 Model Soup 融合而成。
+  - 离线严格盲测与同尺度对比（0 故障）：708 局盲测高段胜率 **`65.8%`**（较 Quartzite 基线 `+8.3%`，对高段强敌 `duet793` 胜率达 **`56%`**）；528 局同尺度 BT Elo 为 **`627.5 ± 36.9`**（较同口径 Quartzite `616.0 ± 39.6` 提升 `+11.5`，正面 48 局对决 Quartzite 胜率 **`60.0%`**，高段格挡触发次数提升 `5.6×`）。
 - **ApexVortex Quartzite（全分段 50M DynGRU 主力基座）**：
   - 仅包含 `85` 个标准 `torch.Tensor` 权重张量（`OrderedDict[str, Tensor]`），与 v8 DynGRU 架构完全兼容，支持 `torch.load(..., weights_only=True)` 安全加载。
   - 在 v8 DynGRU 基础上经 50M 步跨全分段多风格对手混合联赛后训练与多里程碑 Model Soup 融合而成，大幅补齐跨分段与弱图泛化能力。
@@ -36,7 +41,7 @@
 import torch
 
 state_dict = torch.load(
-    "weights/apexvortex_quartzite_dyngru_50m_soup_weights.pt",
+    "weights/apexvortex_hornfels_dyngru_limitless_weights.pt",
     map_location="cpu",
     weights_only=True,
 )
@@ -47,7 +52,7 @@ print(f"Loaded {len(state_dict)} tensors, {sum(t.numel() for t in state_dict.val
 
 ## 张量结构概览 / Tensor Specification
 
-模型采用空间地图卷积 + 候选动作编码器 + 残差主干 +（v8 / Quartzite）残差门控 GRU 时序记忆与观测价值头 + 非对称价值网络（训练期 Critic）结构：
+模型采用空间地图卷积 + 候选动作编码器 + 残差主干 +（v8 / Quartzite / Hornfels）残差门控 GRU 时序记忆与观测价值头 + 非对称价值网络（训练期 Critic）结构：
 
 | 模块前缀 | 所属版本 | 张量示例与形状 | 参数量 | 说明 |
 |---|---|---|---:|---|
@@ -57,10 +62,10 @@ print(f"Loaded {len(state_dict)} tensors, {sum(t.numel() for t in state_dict.val
 | `cand_ml.*` | 全部 | `fc1: (32,8)`, `fc2: (32,32)`, `score: (1,32)` | `1,377` | 近战/格挡方向候选编码与打分 |
 | `cand_da.*` | 全部 | `fc1: (32,10)`, `fc2: (32,32)`, `score: (1,32)` | `1,441` | 冲刺方向候选编码与打分 |
 | `in_fc / in_ln / res1 / res2` | 全部 | `in_fc: (240,440)`, 2×ResBlock `(240,240)` | `339,600` | 融合全局、地图与候选池化特征的 240 维残差主干 |
-| `dyn_in / dyn_gru / dyn_out / dyn_gate` | **v8 / Quartzite** | `dyn_in: (24,240)`, `GRU(24→32)`, `dyn_out: (240,32)`, `dyn_gate: (240,)` | `19,512` | 零初始化残差门控 GRU，维护局内 32 维持久隐状态 `h_t` |
+| `dyn_in / dyn_gru / dyn_out / dyn_gate` | **v8 / Quartzite / Hornfels** | `dyn_in: (24,240)`, `GRU(24→32)`, `dyn_out: (240,32)`, `dyn_gate: (240,)` | `19,512` | 零初始化残差门控 GRU，维护局内 32 维持久隐状态 `h_t` |
 | `head_act / head_mv_base / head_aim_base / head_mod` | 全部 | `(5,240)`, `(85,240)`, `(128,240)`, `(128,240)` | `83,386` | 动作类型、条件移动基线、方向基线及候选调制头 |
-| `obs_v1 / obs_v2` | **v8 / Quartzite** | `obs_v1: (16,240)`, `obs_v2: (1,16)` | `3,873` | 轻量可部署观测价值头（仅依赖公开观测特征） |
-| `aux_opp1 / aux_opp2` | **v8 / Quartzite** | `aux_opp1: (64,32)`, `aux_opp2: (12,64)` | `2,892` | 训练期辅助对手状态预测头（部署推理时可丢弃） |
+| `obs_v1 / obs_v2` | **v8 / Quartzite / Hornfels** | `obs_v1: (16,240)`, `obs_v2: (1,16)` | `3,873` | 轻量可部署观测价值头（仅依赖公开观测特征） |
+| `aux_opp1 / aux_opp2` | **v8 / Quartzite / Hornfels** | `aux_opp1: (64,32)`, `aux_opp2: (12,64)` | `2,892` | 训练期辅助对手状态预测头（部署推理时可丢弃） |
 | `c_fc1 / c_ln1 / c_fc2 / c_ln2 / c_val` | 全部 | `(384,280)`, `(256,384)`, `(1,256)` | `208,001` | 非对称 Critic（仅训练用，部署推理时可丢弃） |
 
 ---
